@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Meine Rezepte</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f7f7f7; }
+    header { background: #fff; padding: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    h1 { margin: 0; font-size: 24px; }
+    main { padding: 20px; max-width: 800px; margin: auto; }
+    .card { background: #fff; border-radius: 8px; margin-bottom: 20px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    .card-content { padding: 15px; }
+    .card-content h2 { margin: 0; }
+    .images { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .images img { max-width: 150px; border-radius: 4px; }
+    label { font-weight: bold; display: block; margin-top: 10px; }
+    input, textarea, select { width: 100%; padding: 8px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; }
+    button { margin-top: 10px; padding: 8px 12px; border: none; border-radius: 5px; cursor: pointer; }
+    .btn-primary { background: #3498db; color: white; }
+    .btn-delete { background: #e74c3c; color: white; }
+    .btn-list { background: #27ae60; color: white; margin-left: 5px; }
+    .btn-scale { background: #f39c12; color: white; margin-left: 5px; }
+    #searchBar { width: 100%; padding: 10px; margin-bottom: 20px; }
+    #shoppingList { background: #fff; padding: 15px; border-radius: 8px; margin-top: 30px; }
+    #shoppingList ul { padding-left: 20px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Meine Rezepte</h1>
+</header>
+<main>
+  <section>
+    <h2>Rezept hinzufügen</h2>
+    <label for="title">Titel</label>
+    <input id="title">
+
+    <label for="category">Kategorie</label>
+    <select id="category">
+      <option>Hauptgericht</option>
+      <option>Dessert</option>
+      <option>Vorspeise</option>
+      <option>Snack</option>
+      <option>Getränk</option>
+      <option>Sonstiges</option>
+    </select>
+
+    <label for="servings">Portionen</label>
+    <input id="servings" type="number" value="2" min="1">
+
+    <label for="ingredients">Zutaten (Format: Menge Einheit Zutat)</label>
+    <textarea id="ingredients" rows="3" placeholder="200 g Mehl&#10;2 Eier"></textarea>
+
+    <label for="instructions">Zubereitung</label>
+    <textarea id="instructions" rows="4"></textarea>
+
+    <label for="imageInput">Bilder hinzufügen (mehrfach möglich)</label>
+    <input type="file" id="imageInput" accept="image/*" multiple>
+
+    <button class="btn-primary" onclick="addRecipe()">Speichern</button>
+  </section>
+
+  <section>
+    <input id="searchBar" placeholder="Suche nach Rezept, Zutat oder Kategorie..." oninput="renderRecipes()">
+  </section>
+
+  <section id="recipesList"></section>
+
+  <section id="shoppingList">
+    <h2>Einkaufsliste</h2>
+    <ul id="listItems"></ul>
+    <button onclick="clearShoppingList()">Liste leeren</button>
+  </section>
+</main>
+
+<script>
+  let recipes = JSON.parse(localStorage.getItem("recipes") || "[]");
+  let shoppingList = JSON.parse(localStorage.getItem("shoppingList") || "[]");
+
+  function addRecipe() {
+    const title = document.getElementById("title").value.trim();
+    const category = document.getElementById("category").value;
+    const servings = parseInt(document.getElementById("servings").value);
+    const ingredients = document.getElementById("ingredients").value.trim();
+    const instructions = document.getElementById("instructions").value.trim();
+    const imageInput = document.getElementById("imageInput");
+
+    if (!title) { alert("Bitte Titel eingeben!"); return; }
+
+    let images = [];
+    if (imageInput.files.length > 0) {
+      let files = Array.from(imageInput.files);
+      let readers = files.map(file => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(e.target.result);
+        reader.readAsDataURL(file);
+      }));
+
+      Promise.all(readers).then(results => {
+        images = results;
+        saveRecipe({ title, category, servings, ingredients, instructions, images });
+      });
+    } else {
+      saveRecipe({ title, category, servings, ingredients, instructions, images });
+    }
+  }
+
+  function saveRecipe(recipe) {
+    recipes.push(recipe);
+    localStorage.setItem("recipes", JSON.stringify(recipes));
+    clearForm();
+    renderRecipes();
+  }
+
+  function clearForm() {
+    document.getElementById("title").value = "";
+    document.getElementById("ingredients").value = "";
+    document.getElementById("instructions").value = "";
+    document.getElementById("servings").value = "2";
+    document.getElementById("imageInput").value = "";
+  }
+
+  function renderRecipes() {
+    const container = document.getElementById("recipesList");
+    const searchTerm = document.getElementById("searchBar").value.toLowerCase();
+    container.innerHTML = "";
+
+    recipes
+      .filter(r =>
+        r.title.toLowerCase().includes(searchTerm) ||
+        r.ingredients.toLowerCase().includes(searchTerm) ||
+        (r.category && r.category.toLowerCase().includes(searchTerm))
+      )
+      .forEach((r, idx) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        const content = document.createElement("div");
+        content.className = "card-content";
+
+        content.innerHTML = `
+          <h2>${r.title}</h2>
+          <div><em>${r.category}</em> • ${r.servings} Portion(en)</div>
+          <div><strong>Zutaten:</strong><br>${r.ingredients.replace(/\n/g,"<br>")}</div>
+          <div><strong>Zubereitung:</strong><br>${r.instructions.replace(/\n/g,"<br>")}</div>
+        `;
+
+        if (r.images && r.images.length > 0) {
+          const imgDiv = document.createElement("div");
+          imgDiv.className = "images";
+          r.images.forEach(img => {
+            const i = document.createElement("img");
+            i.src = img;
+            imgDiv.appendChild(i);
+          });
+          content.appendChild(imgDiv);
+        }
+
+        const btnDel = document.createElement("button");
+        btnDel.textContent = "Löschen";
+        btnDel.className = "btn-delete";
+        btnDel.onclick = () => { deleteRecipe(idx); };
+
+        const btnShop = document.createElement("button");
+        btnShop.textContent = "Zur Einkaufsliste";
+        btnShop.className = "btn-list";
+        btnShop.onclick = () => { addToShoppingList(r.ingredients); };
+
+        const btnScale = document.createElement("button");
+        btnScale.textContent = "Portionen ändern";
+        btnScale.className = "btn-scale";
+        btnScale.onclick = () => { scaleRecipe(idx); };
+
+        content.appendChild(btnDel);
+        content.appendChild(btnShop);
+        content.appendChild(btnScale);
+
+        card.appendChild(content);
+        container.appendChild(card);
+      });
+
+    renderShoppingList();
+  }
+
+  function deleteRecipe(i) {
+    if (confirm("Rezept wirklich löschen?")) {
+      recipes.splice(i, 1);
+      localStorage.setItem("recipes", JSON.stringify(recipes));
+      renderRecipes();
+    }
+  }
+
+  // 👉 Einkaufsliste wieder einfach: Zutaten nur anhängen
+  function addToShoppingList(ingredients) {
+    shoppingList = shoppingList.concat(ingredients.split("\n"));
+    localStorage.setItem("shoppingList", JSON.stringify(shoppingList));
+    renderShoppingList();
+  }
+
+  function renderShoppingList() {
+    const ul = document.getElementById("listItems");
+    ul.innerHTML = "";
+    shoppingList.forEach((item, idx) => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      ul.appendChild(li);
+    });
+  }
+
+  function clearShoppingList() {
+    shoppingList = [];
+    localStorage.setItem("shoppingList", JSON.stringify(shoppingList));
+    renderShoppingList();
+  }
+
+  function scaleRecipe(idx) {
+    const newServings = prompt("Neue Portionenzahl eingeben:", recipes[idx].servings);
+    if (!newServings || isNaN(newServings) || newServings <= 0) return;
+
+    const factor = newServings / recipes[idx].servings;
+    const lines = recipes[idx].ingredients.split("\n");
+
+    const scaled = lines.map(line => {
+      const parts = line.split(" ");
+      if (!isNaN(parts[0])) {
+        const newAmount = Math.round(parseFloat(parts[0]) * factor * 100) / 100;
+        parts[0] = newAmount;
+        return parts.join(" ");
+      }
+      return line;
+    }).join("\n");
+
+    recipes[idx].servings = parseInt(newServings);
+    recipes[idx].ingredients = scaled;
+    localStorage.setItem("recipes", JSON.stringify(recipes));
+    renderRecipes();
+  }
+
+  renderRecipes();
+</script>
+</body>
+</html>
